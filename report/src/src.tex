@@ -1,0 +1,139 @@
+\section{Описание}
+Для поиска наибольшей общей подстроки строится сжатое суффиксное дерево объединённого текста. Путь от корня до листа задаёт суффикс, а цепочки без ветвлений представлены одним ребром с меткой из нескольких символов \cite[гл.~5]{Gusfield}.
+
+\textbf{Построение дерева.} Вершины хранятся в векторе и адресуются по индексам. В каждой вершине для входящего ребра хранится полуинтервал $[\mathrm{start},\mathrm{end})$ в исходном тексте. Исходящие рёбра хранятся в \verb|std::map<unsigned char, int>|, где ключ --- первый байт метки, а значение --- индекс дочерней вершины.
+
+В алгоритме Укконена каждая фаза добавляет очередной символ. Все листовые рёбра удлиняются за счёт изменения общего конца \verb|leaf_end_| (правило~1). Счётчик \verb|remainder_| хранит число расширений, ожидающих обработки. Если нужного ребра нет, добавляется лист. Если следующий символ внутри ребра отличается от добавляемого, ребро делится и к новой внутренней вершине добавляется лист (правило~2). Если нужный символ уже лежит на пути, активная длина увеличивается, текущая фаза завершается, а оставшиеся расширения переносятся на следующую фазу (правило~3) \cite[гл.~6]{Gusfield}.
+
+Активная точка хранит индекс вершины, позицию символа, который выбирает ребро, и смещение от вершины. Если смещение не меньше длины ребра, \verb|walk_down| пропускает ребро целиком и вычитает его длину (приём skip/count). Для перехода к следующему суффиксу из внутренней вершины используется суффиксная ссылка на вершину, путь к которой отличается удалением первого символа. У корня ненулевое смещение уменьшается на единицу и пересчитывается позиция символа ребра. Ссылка новой внутренней вершины уточняется при следующем расширении той же фазы.
+
+\textbf{Поиск подстрок.} Две строки соединяются в текст $T$ с разделителями \verb|'\0'| после первой строки и \verb|'\1'| после второй. Предполагается, что эти байты во входных строках отсутствуют. Последний разделитель делает конец каждого суффикса явным листом. Общая подстрока соответствует пути к точке, под которой есть листья обеих строк. Если такая точка лежит внутри ребра, обе строки продолжаются по нему до дочерней вершины, поэтому максимум достигается в явной вершине \cite[гл.~7]{Gusfield}.
+
+Дерево обходится в глубину с явным стеком. Вершина обрабатывается после всех потомков (postorder). Глубина $d$ равна суммарной длине меток рёбер от корня. Для листа позиция начала суффикса равна $|T|-d$. По ней лист получает маску $1$ для первой строки, $2$ для второй или $0$ для разделителя. Внутренняя вершина объединяет маски потомков побитовым ИЛИ и запоминает одну позицию из первой строки. Для вершин с маской $3$ и положительной глубиной сохраняются позиции совпадений. При увеличении максимальной глубины прежние позиции отбрасываются. В конце по сохранённым позициям и максимальной длине извлекаются строки ответа.
+
+Потомки посещаются в порядке возрастания ключей \texttt{std::map}. Вершины одинаковой глубины не являются предками друг друга, поэтому порядок их обработки определяется первым различающимся байтом пути от корня. Каждая вершина задаёт единственную метку пути. Так все максимальные подстроки получаются в лексикографическом порядке без сортировки и повторов.
+
+\textbf{Сложность.} Пусть $n=|T|$, $\sigma$ --- размер алфавита, $h$ --- высота дерева в рёбрах, $L$ --- длина ответа, $k$ --- число возвращаемых строк. При построении выполняется $O(n)$ операций с рёбрами амортизированно. Поиск и вставка в \texttt{std::map} дают оценку $O(n\log(\sigma+1))$ по времени. При фиксированном байтовом алфавите это $O(n)$. Обход дерева занимает $O(n)$ времени, а извлечение и вывод строк --- $O(kL+1)$. Текст, дерево и промежуточный список позиций занимают $O(n)$ памяти, стек обхода --- $O(h+1)$, результат --- $O(k+kL)$.
+
+\section{Исходный код}
+Ниже приведены объявления из заголовочных файлов \verb|include/suffix_tree.hpp| и \verb|include/lcs.hpp| и сводная таблица основных функций проекта.
+
+\begin{lstlisting}[language=C++]
+namespace alg {
+
+class SuffixTree {
+public:
+    explicit SuffixTree(std::string text);
+
+    int root() const noexcept;
+    int edge_length(int node) const noexcept;
+    const std::map<unsigned char, int>& children(int node) const noexcept;
+    const std::string& text() const noexcept;
+
+private:
+    static constexpr int ROOT = 0;
+    static constexpr int OPEN_END = -1;
+
+    struct Node {
+        int start = 0;
+        int end = 0;
+
+        std::map<unsigned char, int> children;
+        int suffix_link = ROOT;
+    };
+
+    struct ActivePoint {
+        int node = ROOT;
+        int edge = -1;
+        int length = 0;
+    };
+
+    enum class ExtensionKind {
+        existing_path,
+        missing_edge,
+        split_edge
+    };
+
+    struct ExtensionSite {
+        ExtensionKind kind;
+        int parent;
+    };
+
+    std::string text_;
+    std::vector<Node> nodes_;
+
+    ActivePoint active_;
+    int leaf_end_ = 0;
+    int remainder_ = 0;
+
+    int create_node(int start, int end);
+    void add_leaf(int parent, int pos);
+    int split_edge(int parent, int child, int offset);
+
+    bool walk_down(int node) noexcept;
+    void next_suffix(int pos) noexcept;
+
+    ExtensionSite prepare_extension(int pos);
+    void extend(int pos);
+};
+
+} // namespace alg
+
+namespace alg {
+
+struct LCSResult {
+    int length = 0;
+    std::vector<std::string> substrings;
+};
+
+LCSResult find_lcs(
+    const std::string& first,
+    const std::string& second
+);
+
+} // namespace alg
+\end{lstlisting}
+
+\begin{longtable}{|p{7.2cm}|p{7.8cm}|}
+\hline
+\rowcolor{lightgray}
+\multicolumn{2}{|c|}{\texttt{src/suffix\_tree.cpp}} \\
+\hline
+\texttt{SuffixTree(std::string)}, \texttt{extend(int)} & Построение дерева по символам текста и выполнение очередной фазы. \\
+\hline
+\texttt{prepare\_extension(int)}, \texttt{walk\_down(int)} & Поиск места расширения с пропуском целых рёбер. \\
+\hline
+\texttt{add\_leaf(...)}, \texttt{split\_edge(...)} & Добавление листа и разбиение ребра. \\
+\hline
+\texttt{next\_suffix(int)}, \texttt{edge\_length(int)} & Перевод активной точки к следующему суффиксу и вычисление длины ребра. \\
+\hline
+\rowcolor{lightgray}
+\multicolumn{2}{|c|}{\texttt{src/lcs.cpp}} \\
+\hline
+\texttt{find\_lcs(...)}, \texttt{combine\_strings(...)} & Поиск общих подстрок максимальной длины и объединение входных строк с разделителями. \\
+\hline
+\texttt{find\_matches(...)}, \texttt{mark\_leaf(...)}, \texttt{merge\_info(...)} & Обход дерева, разметка листьев и объединение сведений о поддеревьях. \\
+\hline
+\texttt{consider\_match(...)}, \texttt{make\_result(...)} & Обновление максимальной глубины и списка позиций, извлечение строк ответа. \\
+\hline
+\rowcolor{lightgray}
+\multicolumn{2}{|c|}{\texttt{src/main.cpp}} \\
+\hline
+\texttt{main()} & Чтение двух строк, вызов поиска и вывод результата. \\
+\hline
+\end{longtable}
+\pagebreak
+
+\section{Консоль}
+Сборка релизной версии с помощью CMake и \texttt{g++} (C++23) и запуск на примере из условия. Команды выполнены в PowerShell из корня проекта.
+
+\begin{alltt}
+PS> cmake -S . -B report/.lcs-release -G "MinGW Makefiles" `
+>>   -DCMAKE_BUILD_TYPE=Release
+PS> cmake --build report/.lcs-release -j
+PS> @('xabay','xabcbay') | ./report/.lcs-release/lcs.exe
+3
+bay
+xab
+\end{alltt}
+\pagebreak
