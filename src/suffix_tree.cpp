@@ -22,7 +22,7 @@ const std::string& SuffixTree::text() const noexcept {
     return text_;
 }
 
-const std::map<char, int>& SuffixTree::children(int node) const noexcept {
+const std::map<unsigned char, int>& SuffixTree::children(int node) const noexcept {
     return nodes_[node].children;
 }
 
@@ -94,7 +94,7 @@ SuffixTree::ExtensionSite SuffixTree::prepare_extension(int pos) {
             active_.edge = pos;
         }
 
-        char symbol = text_[active_.edge];
+        unsigned char symbol = text_[active_.edge];
         auto it = nodes_[active_.node].children.find(symbol);
 
         if (it == nodes_[active_.node].children.end()) {
