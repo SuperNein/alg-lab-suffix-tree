@@ -12,7 +12,7 @@ public:
 
     int root() const noexcept;
     int edge_length(int node) const noexcept;
-    const std::map<char, int>& children(int node) const noexcept;
+    const std::map<unsigned char, int>& children(int node) const noexcept;
     const std::string& text() const noexcept;
 
 private:
@@ -23,7 +23,7 @@ private:
         int start = 0;
         int end = 0;
 
-        std::map<char, int> children;
+        std::map<unsigned char, int> children;
         int suffix_link = ROOT;
     };
 
