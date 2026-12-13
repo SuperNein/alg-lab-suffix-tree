@@ -1,0 +1,69 @@
+\section{Сравнение времени построения}
+
+Алгоритм Укконена сравнивался с наивной вставкой каждого суффикса от корня. В обоих случаях использовалось сжатое дерево с метками рёбер в виде полуинтервалов и хранением потомков в \texttt{std::map}.
+
+В первой выборке две строки равной длины генерировались независимо из 26 строчных латинских букв. Во второй выборке использовались строки $a^m b$ и $a^m c$, где $a^m$ --- повторение символа $a$ ровно $m$ раз. Для каждого размера и метода взята медиана семи замеров в сборке Release. Измерялось только построение дерева. Размер входа указан без разделителей, обе шкалы логарифмические.
+
+\begin{center}
+    \pgfplotsset{
+        construction/.style={
+            width=\linewidth, height=6cm,
+            log basis x=2,
+            xmin=220, xmax=19000, ymin=0.01, ymax=1000,
+            xtick={256,512,1024,2048,4096,8192,16384},
+            xticklabels={256,512,1024,2048,4096,8192,16384},
+            ytick={0.01,0.1,1,10,100,1000},
+            yticklabels={$0{,}01$,$0{,}1$,$1$,$10$,$100$,$1000$},
+            xlabel={Суммарная длина, байт},
+            ylabel={Время, мс},
+            title style={font=\small},
+            label style={font=\small},
+            tick label style={font=\scriptsize},
+            grid=major,
+            legend style={draw=none, font=\small},
+        },
+        ukkonen/.style={blue!70!black, thick, mark=*, mark size=1.5pt},
+        naive/.style={red!65!black, thick, dashed, mark=square*, mark size=1.5pt},
+    }
+    \begin{minipage}{0.49\linewidth}
+        \centering
+        \begin{tikzpicture}
+            \begin{loglogaxis}[
+                construction, title={Случайные строки},
+                legend to name=construction-legend, legend columns=2,
+            ]
+                \addplot[ukkonen] coordinates {
+                    (256,0.0770) (512,0.1508) (1024,0.3303) (2048,0.6619)
+                    (4096,1.3139) (8192,2.4972) (16384,5.0576)
+                };
+                \addlegendentry{Укконен}
+                \addplot[naive] coordinates {
+                    (256,0.0612) (512,0.1276) (1024,0.2660) (2048,0.5501)
+                    (4096,1.1834) (8192,2.3234) (16384,4.6392)
+                };
+                \addlegendentry{Наивная вставка}
+            \end{loglogaxis}
+        \end{tikzpicture}
+    \end{minipage}\hfill
+    \begin{minipage}{0.49\linewidth}
+        \centering
+        \begin{tikzpicture}
+            \begin{loglogaxis}[construction, title={Строки с длинными повторами}]
+                \addplot[ukkonen] coordinates {
+                    (256,0.0286) (512,0.0860) (1024,0.1791) (2048,0.3763)
+                    (4096,0.7261) (8192,1.5845) (16384,2.5854)
+                };
+                \addplot[naive] coordinates {
+                    (256,0.0727) (512,0.3168) (1024,1.4222) (2048,5.6222)
+                    (4096,21.7800) (8192,89.7755) (16384,339.0938)
+                };
+            \end{loglogaxis}
+        \end{tikzpicture}
+    \end{minipage}
+
+    \pgfplotslegendfromname{construction-legend}
+\end{center}
+
+На случайной выборке времена сопоставимы: при $16\,384$ байтах построение заняло $5{,}06$~мс у Укконена и $4{,}64$~мс у наивного метода. На строках с повторами при том же размере получено $2{,}59$ и $339{,}09$~мс соответственно. Наивный метод многократно проходит общие префиксы суффиксов, и при удвоении размера на этой выборке его время росло примерно вчетверо.
+
+\pagebreak

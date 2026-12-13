@@ -22,3 +22,6 @@ target_link_libraries(suffix_tree PRIVATE compiler_warnings)
 
 add_executable(lcs src/main.cpp)
 target_link_libraries(lcs PRIVATE suffix_tree compiler_warnings)
+
+add_executable(lcs_benchmark EXCLUDE_FROM_ALL benchmarks/construction.cpp)
+target_link_libraries(lcs_benchmark PRIVATE suffix_tree compiler_warnings)
